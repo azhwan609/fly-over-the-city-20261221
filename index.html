@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fly over the city</title>
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#04050c;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+  .cty-stage{height:100vh;height:100dvh;position:relative;overflow:hidden;background:#04050c}
+  #ctyCanvas{display:block;width:100%;height:100%}
+  .cty-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(2,3,10,.75) 100%)}
+  .cty-intro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;pointer-events:none;transition:opacity .5s ease,transform .5s ease}
+  .cty-intro.is-hidden{opacity:0;transform:translateY(-14px)}
+  .cty-kicker{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#facc15}
+  .cty-title{font-size:clamp(36px,6.5vw,76px);font-weight:800;letter-spacing:-.02em;line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.65)}
+  .cty-hint{display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#aab1d6}
+  .cty-mouse{width:18px;height:28px;border:2px solid #aab1d6;border-radius:10px;position:relative}
+  .cty-mouse::after{content:"";position:absolute;left:50%;top:5px;width:3px;height:6px;margin-left:-1.5px;border-radius:2px;background:#facc15;animation:ctyWheel 1.6s ease-in-out infinite}
+  @keyframes ctyWheel{0%{transform:translateY(0);opacity:1}70%{transform:translateY(9px);opacity:0}100%{opacity:0}}
+  .cty-chapters{position:absolute;left:clamp(20px,4vw,48px);top:clamp(20px,6vh,56px);pointer-events:none}
+  .cty-chapter{position:absolute;left:0;top:0;white-space:nowrap;font-size:clamp(22px,2.8vw,32px);font-weight:700;letter-spacing:-.01em;opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease;text-shadow:0 2px 18px rgba(0,0,0,.7)}
+  .cty-chapter.is-on{opacity:1;transform:none}
+  .cty-chapter b{display:block;font-size:12px;letter-spacing:.24em;color:#facc15;margin-bottom:8px}
+  .cty-chapter span{display:block;font-size:14px;font-weight:400;letter-spacing:0;color:#aab1d6;margin-top:6px}
+  .cty-hud{display:none;position:absolute;left:clamp(16px,4vw,48px);bottom:clamp(16px,4vh,40px);display:flex;gap:24px;align-items:flex-end;padding:12px 18px 18px;border:1px solid rgba(250,204,21,.25);border-radius:12px;background:rgba(6,8,20,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-variant-numeric:tabular-nums}
+  .cty-hud small{display:block;font-size:10px;letter-spacing:.22em;color:#7c83a6;margin-bottom:2px}
+  .cty-hud strong{font-size:22px;font-weight:700;color:#facc15}
+  .cty-hud em{font-style:normal;font-size:11px;color:#aab1d6;margin-left:3px}
+  .cty-track{position:absolute;left:18px;right:18px;bottom:8px;height:2px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+  .cty-track i{display:block;height:100%;width:100%;background:#facc15;transform:scaleX(0);transform-origin:left}
+  .cty-music{position:absolute;right:clamp(16px,4vw,48px);bottom:clamp(16px,4vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
+  .cty-btn{display:inline-block;background:rgba(6,8,20,.6);border:1px solid rgba(250,204,21,.4);color:#facc15;padding:8px 14px;border-radius:10px;cursor:pointer;font-size:13px;letter-spacing:.06em}
+  .cty-btn input{display:none}
+  .cty-music audio{width:min(260px,70vw);height:36px;border-radius:10px}
+  @media (max-width:600px){.cty-hud{gap:16px}.cty-hud strong{font-size:18px}}
+  @media (prefers-reduced-motion:reduce){.cty-mouse::after{animation:none}.cty-intro,.cty-chapter{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="cty-stage" id="ctyStage">
+  <canvas id="ctyCanvas" aria-hidden="true"></canvas>
+  <div class="cty-vignette"></div>
+  <div class="cty-intro" id="ctyIntro">
+    
+    
+    
+  </div>
+  <div class="cty-chapters">
+    <p class="cty-chapter"><b>01</b>Street level<span>Threading the main avenue</span></p>
+    <p class="cty-chapter"><b>02</b>Climbing<span>Past the Meridian Tower</span></p>
+    <p class="cty-chapter"><b>03</b>Cruising altitude<span>City lights to the horizon</span></p>
+  </div>
+  <div class="cty-hud">
+    <div><small>ALT</small><strong id="ctyAlt">0</strong><em>m</em></div>
+    <div><small>SPD</small><strong id="ctySpd">0</strong><em>km/h</em></div>
+    <div class="cty-track"><i id="ctyBar"></i></div>
+  </div>
+  <div class="cty-music" id="ctyMusic">
+    <label class="cty-btn" aria-label="Choose music">&#9835;<input type="file" id="ctyFile" accept="audio/*"></label>
+    <audio id="ctyAudio" controls loop></audio>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+const stage = document.getElementById('ctyStage');
+const canvas = document.getElementById('ctyCanvas');
+const altEl = document.getElementById('ctyAlt');
+const spdEl = document.getElementById('ctySpd');
+const barEl = document.getElementById('ctyBar');
+const introEl = document.getElementById('ctyIntro');
+const chapters = Array.from(document.querySelectorAll('.cty-chapter'));
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Seeded random so the skyline is identical on every load.
+let seed = 7;
+function rand() {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+// Fog uses the sky's horizon colour so distant blocks melt into the sky.
+const HORIZON = 0x161230;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(HORIZON);
+scene.fog = new THREE.FogExp2(HORIZON, 0.0085);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1400);
+const UP = new THREE.Vector3(0, 1, 0);
+
+scene.add(new THREE.HemisphereLight(0x8a9cff, 0x0a0a12, 0.55));
+const moonLight = new THREE.DirectionalLight(0xc8d8ff, 0.45);
+moonLight.position.set(-300, 260, -500);
+scene.add(moonLight);
+
+// ---------- shared canvas textures ----------
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.18, 'rgba(255,255,255,0.85)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0.22)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const dotTex = glowTexture();
+
+function moonTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(255,248,231,1)');
+  grd.addColorStop(0.17, 'rgba(255,246,225,1)');
+  grd.addColorStop(0.2, 'rgba(255,236,200,0.35)');
+  grd.addColorStop(0.5, 'rgba(190,170,255,0.08)');
+  grd.addColorStop(1, 'rgba(190,170,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+
+// One 256px window atlas for every building. Each cell has a 3px black
+// frame, so column 0-2 is always dark and doubles as the roof colour.
+const CELL = 16;
+const winCanvas = document.createElement('canvas');
+winCanvas.width = winCanvas.height = 256;
+const wctx = winCanvas.getContext('2d');
+const WARM = ['#ffd27a', '#ffc35c', '#ffe3a6'];
+const COOL = ['#8fd3ff', '#b9e4ff'];
+function paintCell(cx, cy, on, rnd) {
+  wctx.globalAlpha = 1;
+  wctx.fillStyle = '#000';
+  wctx.fillRect(cx * CELL, cy * CELL, CELL, CELL);
+  if (!on) return;
+  const pal = rnd() < 0.28 ? COOL : WARM;
+  wctx.fillStyle = pal[Math.floor(rnd() * pal.length)];
+  wctx.globalAlpha = 0.5 + rnd() * 0.5;
+  wctx.fillRect(cx * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 5);
+  wctx.globalAlpha = 1;
+}
+for (let cy = 0; cy < 16; cy++) {
+  const darkFloor = rand() < 0.18;
+  for (let cx = 0; cx < 16; cx++) paintCell(cx, cy, !darkFloor && rand() < 0.42, rand);
+}
+const windowTex = new THREE.CanvasTexture(winCanvas);
+windowTex.wrapS = windowTex.wrapT = THREE.RepeatWrapping;
+windowTex.anisotropy = maxAniso;
+
+function roadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0b13'; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#2a2d44'; g.fillRect(3, 0, 3, 256); g.fillRect(122, 0, 3, 256);
+  g.fillStyle = '#c9a545'; g.fillRect(61, 0, 2, 256); g.fillRect(65, 0, 2, 256);
+  g.fillStyle = '#4a4e6c';
+  for (let y = 0; y < 256; y += 64) { g.fillRect(32, y, 2, 32); g.fillRect(94, y, 2, 32); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = maxAniso;
+  return t;
+}
+
+// ---------- sky: gradient dome, stars and moon follow the camera ----------
+const skyGroup = new THREE.Group();
+scene.add(skyGroup);
+(function buildSky() {
+  const R = 1000;
+  const geo = new THREE.SphereGeometry(R, 32, 16);
+  const p = geo.attributes.position;
+  const col = new Float32Array(p.count * 3);
+  const low = new THREE.Color(HORIZON), mid = new THREE.Color(0x0b0b22), top = new THREE.Color(0x020309);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / R;
+    if (y < 0.06) c.copy(low);
+    else if (y < 0.45) c.copy(low).lerp(mid, (y - 0.06) / 0.39);
+    else c.copy(mid).lerp(top, (y - 0.45) / 0.55);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  dome.renderOrder = -1;
+  skyGroup.add(dome);
+
+  const N = 700, sp = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const th = rand() * Math.PI * 2, y = 0.1 + rand() * 0.9, r = Math.sqrt(1 - y * y);
+    sp[i * 3] = Math.cos(th) * r * 950; sp[i * 3 + 1] = y * 950; sp[i * 3 + 2] = Math.sin(th) * r * 950;
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  skyGroup.add(new THREE.Points(sg, new THREE.PointsMaterial({
+    color: 0xdfe6ff, size: 2, sizeAttenuation: false, map: dotTex, transparent: true, opacity: 0.85, depthWrite: false, fog: false,
+  })));
+
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTexture(), transparent: true, depthWrite: false, fog: false }));
+  moon.position.set(-420, 300, -800);
+  moon.scale.setScalar(190);
+  skyGroup.add(moon);
+})();
+
+// ---------- ground, avenue and cross streets ----------
+const AVENUE = 12;
+const BLOCK = 80, STREET = 12, BLOCKS = 40;
+const cityDepth = BLOCKS * BLOCK;
+const ROAD_END = 60, ROAD_LEN = cityDepth + 300;
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4400, 4400), new THREE.MeshStandardMaterial({ color: 0x06070e, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.z = -1500;
+scene.add(ground);
+
+const roadTex = roadTexture();
+roadTex.repeat.set(1, ROAD_LEN / 24);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(AVENUE * 2, ROAD_LEN), new THREE.MeshBasicMaterial({ map: roadTex }));
+road.rotation.x = -Math.PI / 2;
+road.position.set(0, 0.04, ROAD_END - ROAD_LEN / 2);
+scene.add(road);
+
+const crossGeo = new THREE.PlaneGeometry(300, STREET);
+const crossMat = new THREE.MeshBasicMaterial({ color: 0x0d0e18 });
+for (let b = 0; b < BLOCKS; b++) {
+  const s = new THREE.Mesh(crossGeo, crossMat);
+  s.rotation.x = -Math.PI / 2;
+  s.position.set(0, 0.03, 20 - b * BLOCK - (BLOCK - STREET) - STREET / 2);
+  scene.add(s);
+}
+
+// ---------- buildings: hundreds of boxes merged into a few meshes ----------
+const buckets = new Map();
+function addGeo(mat, geo) {
+  if (!buckets.has(mat)) buckets.set(mat, []);
+  buckets.get(mat).push(geo);
+}
+function mergeGeometries(list) {
+  let vCount = 0, iCount = 0;
+  list.forEach(g => { vCount += g.attributes.position.count; iCount += g.index.count; });
+  const pos = new Float32Array(vCount * 3), nor = new Float32Array(vCount * 3), uv = new Float32Array(vCount * 2);
+  const idx = new Uint32Array(iCount);
+  let vo = 0, io = 0;
+  list.forEach(g => {
+    pos.set(g.attributes.position.array, vo * 3);
+    nor.set(g.attributes.normal.array, vo * 3);
+    uv.set(g.attributes.uv.array, vo * 2);
+    const gi = g.index.array;
+    for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
+    vo += g.attributes.position.count;
+    io += gi.length;
+    g.dispose();
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
+function towerMat(tint) {
+  return new THREE.MeshStandardMaterial({
+    color: 0x0d0f1d, roughness: 0.8, metalness: 0.2,
+    emissive: tint, emissiveMap: windowTex, emissiveIntensity: 1.1,
+  });
+}
+const sideMats = [towerMat(0xffffff), towerMat(0xcfe0ff), towerMat(0xffd9c2)];
+const landmarkMat = towerMat(0xbfe3ff);
+const neonMats = [0x22d3ee, 0xf472b6, 0xa78bfa].map(c => new THREE.MeshBasicMaterial({ color: c }));
+const antennaMat = new THREE.MeshBasicMaterial({ color: 0x1a1d2c });
+const warnPositions = [];
+
+// A neon rim is four thin bars round the roof edge, so it reads as a
+// glowing outline from above instead of a solid coloured slab.
+function addRim(x, top, z, w, d, mat, t) {
+  [[w + t, t, 0, d / 2], [w + t, t, 0, -d / 2], [t, d + t, w / 2, 0], [t, d + t, -w / 2, 0]].forEach(([bw, bd, dx, dz]) => {
+    const bar = new THREE.BoxGeometry(bw, t, bd);
+    bar.translate(x + dx, top + t / 2, z + dz);
+    addGeo(mat, bar);
+  });
+}
+
+const TILE = 16;
+const ROOF_U = 1.5 / 256;
+function addBuilding(x, z, w, d, h, y0, mat) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.attributes.uv;
+  const ox = Math.floor(rand() * 16) / 16, oy = Math.floor(rand() * 16) / 16;
+  const face = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) {
+    const roof = f === 2 || f === 3;
+    const su = Math.max(1, Math.round(face[f][0])) / TILE;
+    const sv = Math.max(1, Math.round(face[f][1])) / TILE;
+    for (let v = f * 4; v < f * 4 + 4; v++) {
+      if (roof) uv.setXY(v, ROOF_U, 0.5);
+      else uv.setXY(v, uv.getX(v) * su + ox, uv.getY(v) * sv + oy);
+    }
+  }
+  geo.translate(x, y0 + h / 2, z);
+  addGeo(mat || sideMats[Math.floor(rand() * sideMats.length)], geo);
+  const top = y0 + h;
+  if (rand() < 0.2) addRim(x, top, z, w, d, neonMats[Math.floor(rand() * neonMats.length)], 0.6);
+  if (h > 55 && !mat) {
+    const ant = new THREE.CylinderGeometry(0.18, 0.3, 7, 6);
+    ant.translate(x, top + 3.5, z);
+    addGeo(antennaMat, ant);
+    warnPositions.push(x, top + 7.3, z);
+  }
+}
+
+// Landmark: a stepped tower with a spire, beacon and sweeping searchlights.
+const LANDMARK = { x: -52, z: -1010 };
+const tiers = [[28, 90, 0], [21, 65, 90], [14, 45, 155]];
+tiers.forEach(([s, h, y0]) => {
+  addBuilding(LANDMARK.x, LANDMARK.z, s, s, h, y0, landmarkMat);
+  addRim(LANDMARK.x, y0 + h, LANDMARK.z, s, s, neonMats[0], 0.8);
+});
+const spire = new THREE.CylinderGeometry(0.4, 2.2, 42, 8);
+spire.translate(LANDMARK.x, 221, LANDMARK.z);
+addGeo(antennaMat, spire);
+warnPositions.push(LANDMARK.x, 243, LANDMARK.z);
+
+for (let b = 0; b < BLOCKS; b++) {
+  const z0 = 20 - b * BLOCK;
+  const depth = BLOCK - STREET;
+  [-1, 1].forEach(sign => {
+    let cursor = AVENUE + 2 + rand() * 3;
+    while (cursor < 170) {
+      const w = 7 + rand() * 11;
+      const x = sign * (cursor + w / 2);
+      const mid = z0 - depth / 2;
+      const parts = rand() < 0.45 ? [[z0, mid + 1], [mid - 1, z0 - depth]] : [[z0, z0 - depth]];
+      const near = cursor < 40;
+      parts.forEach(([za, zb]) => {
+        const inset = 1 + rand() * 3;
+        const d = Math.abs(za - zb) - inset * 2;
+        const zc = (za + zb) / 2;
+        if (Math.hypot(x - LANDMARK.x, zc - LANDMARK.z) < 42) return;
+        let h = 10 + Math.pow(rand(), 1.7) * (near ? 40 : 65);
+        if (!near && rand() < 0.08) h = 95 + rand() * 45;
+        addBuilding(x, zc, w - inset, d, h, 0);
+      });
+      cursor += w + 1.5 + rand() * 3;
+    }
+  });
+}
+buckets.forEach((list, mat) => scene.add(new THREE.Mesh(mergeGeometries(list), mat)));
+
+const beamPivot = new THREE.Group();
+beamPivot.position.set(LANDMARK.x, 200, LANDMARK.z);
+scene.add(beamPivot);
+const beamGeo = new THREE.ConeGeometry(16, 320, 24, 1, true);
+beamGeo.translate(0, -160, 0);
+beamGeo.rotateX(Math.PI);
+const beamCol = [];
+const bp = beamGeo.attributes.position;
+for (let i = 0; i < bp.count; i++) {
+  const f = Math.pow(Math.max(0, 1 - bp.getY(i) / 320), 1.6);
+  beamCol.push(f, f, f);
+}
+beamGeo.setAttribute('color', new THREE.Float32BufferAttribute(beamCol, 3));
+const beamMat = new THREE.MeshBasicMaterial({
+  color: 0x9fd4ff, vertexColors: true, transparent: true, opacity: 0.16, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+});
+[0, Math.PI].forEach(a => {
+  const arm = new THREE.Group();
+  arm.rotation.y = a;
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.rotation.z = 0.5;
+  arm.add(beam);
+  beamPivot.add(arm);
+});
+
+// ---------- lights: streetlamps, traffic, rooftop warning lamps ----------
+function glowPoints(arr, color, size) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color, size, map: dotTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  scene.add(pts);
+  return pts;
+}
+
+const lamps = [];
+for (let z = ROAD_END; z > ROAD_END - ROAD_LEN; z -= 22) lamps.push(-AVENUE + 0.6, 6, z, AVENUE - 0.6, 6, z - 11);
+glowPoints(new Float32Array(lamps), 0xffb45a, 2.6);
+
+function makeTraffic(color, lanes, dir) {
+  const CARS = 150;
+  const arr = new Float32Array(CARS * 6), speeds = new Float32Array(CARS);
+  for (let i = 0; i < CARS; i++) {
+    const lane = lanes[i % lanes.length], z = ROAD_END - rand() * ROAD_LEN;
+    arr.set([lane - 0.6, 0.7, z, lane + 0.6, 0.7, z], i * 6);
+    speeds[i] = (0.35 + rand() * 0.35) * dir;
+  }
+  return { pts: glowPoints(arr, color, 1.5), speeds };
+}
+const traffic = [
+  makeTraffic(0xfff4d6, [-3, -8.5], 1),
+  makeTraffic(0xff3b3b, [3, 8.5], -1),
+];
+const warnLights = glowPoints(new Float32Array(warnPositions), 0xff2a2a, 3.2);
+
+const STREAKS = 90;
+const heads = [];
+for (let i = 0; i < STREAKS; i++) heads.push(new THREE.Vector3((rand() - 0.5) * 180, rand() * 120, 40 - rand() * 380));
+const streakGeo = new THREE.BufferGeometry();
+streakGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STREAKS * 6), 3));
+const streakMat = new THREE.LineBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const streaks = new THREE.LineSegments(streakGeo, streakMat);
+streaks.frustumCulled = false;
+scene.add(streaks);
+
+// ---------- flight path: down the avenue, past the tower, up over the city ----------
+const path = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 5, 40),
+  new THREE.Vector3(1.5, 7, -160),
+  new THREE.Vector3(-2, 16, -400),
+  new THREE.Vector3(4, 55, -700),
+  new THREE.Vector3(-8, 118, -980),
+  new THREE.Vector3(6, 150, -1350),
+  new THREE.Vector3(0, 168, -1800),
+], false, 'centripetal');
+
+// Progress along the path (0 to 1). Driven by press-and-hold instead of scroll.
+const flight = { t: 0 };
+const WALK_T = 0.003;   // path progress per second at full speed: slow, steady forward motion
+const ctl = { down: false, id: -1, lx: 0, yaw: 0 };
+let walkSpeed = 0;
+
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#ctyMusic')) return;
+  ctl.down = true; ctl.id = e.pointerId; ctl.lx = e.clientX;
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  if (!ctl.down || e.pointerId !== ctl.id) return;
+  ctl.yaw -= (e.clientX - ctl.lx) * 0.006;   // swipe sideways to look around 360 degrees
+  ctl.lx = e.clientX;
+});
+const endPress = e => { if (e.pointerId === ctl.id) { ctl.down = false; ctl.id = -1; } };
+stage.addEventListener('pointerup', endPress);
+stage.addEventListener('pointercancel', endPress);
+
+// Mouse parallax, kept for desktop previews.
+const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+stage.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const r = stage.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width - 0.5) * 2;
+  pointer.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
+});
+stage.addEventListener('pointerleave', () => { pointer.x = pointer.y = 0; });
+
+let visible = true;
+new IntersectionObserver(entries => { visible = entries[0].isIntersecting; }).observe(stage);
+
+// ---------- music: local file only, played through a native audio element ----------
+document.getElementById('ctyFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const a = document.getElementById('ctyAudio');
+  a.src = URL.createObjectURL(f);
+  a.loop = true;
+  a.play().catch(() => {});
+});
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w / h < 1 ? 80 : 62;
+  camera.updateProjectionMatrix();
+}
+
+const clock = new THREE.Clock();
+const pos = new THREE.Vector3(), prevPos = new THREE.Vector3(), vel = new THREE.Vector3(), dir = new THREE.Vector3();
+const tan = new THREE.Vector3(), tanAhead = new THREE.Vector3();
+const look = new THREE.Vector3(), lookSmooth = new THREE.Vector3(), offset = new THREE.Vector3();
+const focus = new THREE.Vector3(LANDMARK.x, 150, LANDMARK.z);
+const chapterRanges = [[0.03, 0.24], [0.3, 0.62], [0.7, 2]];
+let roll = 0, speed = 0, elapsed = 0, flickerTimer = 0, primed = false;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!visible) return;
+  const k = dt * 60;
+  elapsed += dt;
+
+  // Press and hold: ease into a slow walk; release: ease to a stop.
+  const target = ctl.down ? WALK_T : 0;
+  walkSpeed += (target - walkSpeed) * Math.min(1, dt * (ctl.down ? 1.4 : 2));
+  flight.t = Math.min(1, flight.t + walkSpeed * dt);
+  const t = flight.t;
+
+  path.getPointAt(t, pos);
+  path.getTangentAt(t, tan);
+  path.getTangentAt(Math.min(t + 0.03, 1), tanAhead);
+  const alt = THREE.MathUtils.clamp((pos.y - 5) / 160, 0, 1);
+
+  pointer.sx += (pointer.x - pointer.sx) * Math.min(1, 0.05 * k);
+  pointer.sy += (pointer.y - pointer.sy) * Math.min(1, 0.05 * k);
+  look.copy(pos).addScaledVector(tan, 70);
+  look.y -= THREE.MathUtils.lerp(3, 34, alt);
+  look.lerp(focus, Math.max(0, 1 - Math.abs(pos.z - (LANDMARK.z + 60)) / 280) * 0.4);
+  look.x += pointer.sx * 10;
+  look.y -= pointer.sy * 6;
+  offset.copy(look).sub(pos).applyAxisAngle(UP, ctl.yaw);   // 360-degree swipe look
+  look.copy(pos).add(offset);
+  if (!primed) { lookSmooth.copy(look); prevPos.copy(pos); primed = true; }
+  lookSmooth.lerp(look, Math.min(1, 0.15 * k));
+
+  camera.position.copy(pos);
+  camera.lookAt(lookSmooth);
+  const turn = tan.x * tanAhead.z - tan.z * tanAhead.x;
+  roll += (THREE.MathUtils.clamp(-turn * 9, -0.25, 0.25) - roll) * Math.min(1, 0.06 * k);
+  camera.rotateZ(roll);
+
+  skyGroup.position.copy(pos);
+  scene.fog.density = THREE.MathUtils.lerp(0.0085, 0.0022, alt);
+
+  vel.subVectors(pos, prevPos);
+  prevPos.copy(pos);
+  const raw = dt > 0 ? vel.length() / dt : 0;
+  speed += (raw - speed) * Math.min(1, 0.08 * k);
+
+  dir.copy(vel).normalize();
+  const len = Math.min(speed * 0.06, 26);
+  streakMat.opacity = Math.min(0.6, speed / 250);
+  const sa = streakGeo.attributes.position.array;
+  heads.forEach((h, i) => {
+    if (h.z > pos.z + 10) h.z -= 380; else if (h.z < pos.z - 370) h.z += 380;
+    if (h.x > pos.x + 90) h.x -= 180; else if (h.x < pos.x - 90) h.x += 180;
+    if (h.y > pos.y + 60) h.y -= 120; else if (h.y < pos.y - 60) h.y += 120;
+    sa[i * 6] = h.x; sa[i * 6 + 1] = h.y; sa[i * 6 + 2] = h.z;
+    sa[i * 6 + 3] = h.x + dir.x * len; sa[i * 6 + 4] = h.y + dir.y * len; sa[i * 6 + 5] = h.z + dir.z * len;
+  });
+  streakGeo.attributes.position.needsUpdate = true;
+
+  if (!reduceMotion) {
+    traffic.forEach(tr => {
+      const a = tr.pts.geometry.attributes.position.array;
+      for (let i = 0; i < tr.speeds.length; i++) {
+        let z = a[i * 6 + 2] + tr.speeds[i] * k;
+        if (z > ROAD_END) z -= ROAD_LEN; else if (z < ROAD_END - ROAD_LEN) z += ROAD_LEN;
+        a[i * 6 + 2] = z; a[i * 6 + 5] = z;
+      }
+      tr.pts.geometry.attributes.position.needsUpdate = true;
+    });
+    warnLights.material.opacity = Math.sin(elapsed * 3.2) > 0.55 ? 1 : 0.18;
+    beamPivot.rotation.y += dt * 0.35;
+    flickerTimer += dt;
+    if (flickerTimer > 0.35) {
+      flickerTimer = 0;
+      for (let i = 0; i < 4; i++) paintCell(Math.floor(Math.random() * 16), Math.floor(Math.random() * 16), Math.random() < 0.45, Math.random);
+      windowTex.needsUpdate = true;
+    }
+  }
+
+  altEl.textContent = Math.round(pos.y);
+  spdEl.textContent = Math.round(speed * 3.6);
+  barEl.style.transform = 'scaleX(' + t.toFixed(4) + ')';
+  introEl.classList.toggle('is-hidden', t > 0.02 || ctl.down);
+  chapters.forEach((el, i) => el.classList.toggle('is-on', t > chapterRanges[i][0] && t < chapterRanges[i][1]));
+
+  renderer.render(scene, camera);
+}
+
+resize();
+window.addEventListener('resize', resize);
+frame();
+</script>
+</body>
+</html>
